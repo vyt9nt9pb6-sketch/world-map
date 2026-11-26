@@ -1,0 +1,31 @@
+{
+  "envId": "<your-env-id>",
+  "functionRoot": "./functions",
+  "functions": [
+    {
+      "name": "world-map-api",
+      "handler": "index.main",
+      "runtime": "Nodejs18.15",
+      "timeout": 20,
+      "memorySize": 256,
+      "installDependency": false,
+      "envVariables": {
+        "AMAP_KEY": "<高德 Web服务 Key>",
+        "AMAP_JS_KEY": "<高德 Web端(JS API) Key>",
+        "AMAP_JS_SECURITY_CODE": "<高德安全密钥 jscode>",
+        "SERVICE_HOST": "https://<env-id>.service.tcloudbase.com/api/<segment>/_AMapService",
+        "ALLOWED_ORIGINS": "https://<env-id>-<suffix>.tcloudbaseapp.com",
+        "API_SEGMENT": "<segment>",
+        "API_SECRET": "<openssl rand -hex 32 生成>",
+        "REQUIRE_TOKEN": "1",
+        "DAILY_LIMIT": "1500",
+        "IP_DAILY_LIMIT": "300",
+        "CACHE_TTL_SEC": "180",
+        "RATE_BURST": "20",
+        "RATE_PER_SEC": "0.3",
+        "GLOBAL_BURST": "100",
+        "GLOBAL_PER_SEC": "0.01"
+      }
+    }
+  ]
+}

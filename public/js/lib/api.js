@@ -1,4 +1,11 @@
-// 前端呼叫自家後端 /api/*（不含任何金鑰）。
+// 前端呼叫自家後端（不含任何金鑰）。
+// CloudBase 部署：靜態資源在靜態托管，API 在雲函數，且路徑帶混淆段，
+// 由 index.html 注入 window.__WM_API_BASE__（例：https://xxx.service.tcloudbase.com/api/xxxxxxxx）。
+const API_BASE =
+  typeof window !== 'undefined' && window.__WM_API_BASE__
+    ? String(window.__WM_API_BASE__).replace(/\/+$/, '')
+    : '';
+
 export class ApiError extends Error {
   constructor(message, status, code) {
     super(message);
@@ -7,12 +14,69 @@ export class ApiError extends Error {
   }
 }
 
+// ── 存取憑證：首次請求前向 /enroll 換一枚 HMAC token（30 天有效），之後帶在 header ──
+const TOKEN_KEY = 'wm_token';
+let memToken = '';
+try {
+  memToken = localStorage.getItem(TOKEN_KEY) || '';
+} catch {
+  /* 隱私模式可能禁用 localStorage */
+}
+let enrollPromise = null;
+
+async function enrollToken() {
+  if (!API_BASE) return ''; // 同源部署（本機 node）不需要憑證
+  if (memToken) return memToken;
+  if (!enrollPromise) {
+    enrollPromise = fetch(`${API_BASE}/enroll`, { method: 'POST', headers: { accept: 'application/json' } })
+      .then(async (r) => {
+        if (!r.ok) return '';
+        const b = await r.json().catch(() => null);
+        const t = b && b.token ? String(b.token) : '';
+        if (t) {
+          memToken = t;
+          try {
+            localStorage.setItem(TOKEN_KEY, t);
+          } catch {
+            /* ignore */
+          }
+        }
+        return t;
+      })
+      .catch(() => '')
+      .finally(() => {
+        enrollPromise = null;
+      });
+  }
+  return enrollPromise;
+}
+
+function withToken(token, base) {
+  return token ? { ...base, 'x-wm-token': token } : base;
+}
+
+async function dropToken() {
+  memToken = '';
+  try {
+    localStorage.removeItem(TOKEN_KEY);
+  } catch {
+    /* ignore */
+  }
+}
+
 async function get(path, params, { signal } = {}) {
   const q = new URLSearchParams();
   for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== null && v !== '') q.set(k, v);
+  const url = `${API_BASE}${path}?${q}`;
+  let token = await enrollToken();
   let res;
   try {
-    res = await fetch(`${path}?${q}`, { signal, headers: { accept: 'application/json' } });
+    res = await fetch(url, { signal, headers: withToken(token, { accept: 'application/json' }) });
+    if (res.status === 401) {
+      await dropToken();
+      token = await enrollToken();
+      res = await fetch(url, { signal, headers: withToken(token, { accept: 'application/json' }) });
+    }
   } catch (e) {
     if (e.name === 'AbortError') throw e;
     throw new ApiError('網路連線失敗，請檢查網路', 0, 'network');
@@ -28,14 +92,27 @@ async function get(path, params, { signal } = {}) {
 }
 
 async function send(method, path, body) {
+  const url = `${API_BASE}${path}`;
+  const base = { accept: 'application/json', ...(body ? { 'content-type': 'application/json' } : {}) };
+  let token = await enrollToken();
   let res;
   try {
-    res = await fetch(path, {
+    res = await fetch(url, {
       method,
       credentials: 'same-origin',
-      headers: { accept: 'application/json', ...(body ? { 'content-type': 'application/json' } : {}) },
+      headers: withToken(token, base),
       body: body ? JSON.stringify(body) : undefined,
     });
+    if (res.status === 401) {
+      await dropToken();
+      token = await enrollToken();
+      res = await fetch(url, {
+        method,
+        credentials: 'same-origin',
+        headers: withToken(token, base),
+        body: body ? JSON.stringify(body) : undefined,
+      });
+    }
   } catch {
     throw new ApiError('網路連線失敗，請檢查網路', 0, 'network');
   }
@@ -58,28 +135,28 @@ const ll = (p) => `${p.lng.toFixed(6)},${p.lat.toFixed(6)}`;
 export const api = {
   search: (q, center, opts = {}) => {
     const { area, radius, ...rest } = opts;
-    return get('/api/search', { q, location: center ? ll(center) : undefined, area: area ? 1 : undefined, radius: area ? Math.round(radius) : undefined }, rest);
+    return get('/search', { q, location: center ? ll(center) : undefined, area: area ? 1 : undefined, radius: area ? Math.round(radius) : undefined }, rest);
   },
-  place: (id, opts) => get('/api/place', { id }, opts),
-  geocode: (address, opts) => get('/api/geocode', { address }, opts),
-  config: (opts) => get('/api/config', {}, opts),
-  regeo: (p, radius, opts) => get('/api/regeo', { location: ll(p), radius }, opts),
-  environment: (lat, lng, signal) => get('/api/environment', { lat, lng }, { signal }),
-  weather: (lat, lng, opts) => get('/api/weather', { lat, lng }, opts),
-  railLines: (opts) => get('/api/rail-lines', {}, opts),
-  nearby: ({ kind, center, radius }, opts) => get('/api/nearby', { kind, location: ll(center), radius }, opts),
-  authMe: () => get('/api/auth/me', {}),
-  requestCode: (email) => send('POST', '/api/auth/request-code', { email }),
-  verifyCode: (email, code) => send('POST', '/api/auth/verify', { email, code }),
-  logout: () => send('POST', '/api/auth/logout', {}),
-  favorites: () => get('/api/favorites', {}),
-  syncFavorites: (items) => send('POST', '/api/favorites/sync', { items }),
-  footprint: () => get('/api/footprint', {}),
-  footprintAdd: (points) => send('POST', '/api/footprint', { points }),
-  footprintClear: () => send('DELETE', '/api/footprint'),
+  place: (id, opts) => get('/place', { id }, opts),
+  geocode: (address, opts) => get('/geocode', { address }, opts),
+  config: (opts) => get('/config', {}, opts),
+  regeo: (p, radius, opts) => get('/regeo', { location: ll(p), radius }, opts),
+  environment: (lat, lng, signal) => get('/environment', { lat, lng }, { signal }),
+  weather: (lat, lng, opts) => get('/weather', { lat, lng }, opts),
+  railLines: (opts) => get('/rail-lines', {}, opts),
+  nearby: ({ kind, center, radius }, opts) => get('/nearby', { kind, location: ll(center), radius }, opts),
+  authMe: () => get('/auth/me', {}),
+  requestCode: (email) => send('POST', '/auth/request-code', { email }),
+  verifyCode: (email, code) => send('POST', '/auth/verify', { email, code }),
+  logout: () => send('POST', '/auth/logout', {}),
+  favorites: () => get('/favorites', {}),
+  syncFavorites: (items) => send('POST', '/favorites/sync', { items }),
+  footprint: () => get('/footprint', {}),
+  footprintAdd: (points) => send('POST', '/footprint', { points }),
+  footprintClear: () => send('DELETE', '/footprint'),
   route: ({ start, dest, via = [], strategy, mode = 'driving', avoidHighway, avoidToll, depart }, opts) =>
     get(
-      '/api/route',
+      '/route',
       {
         origin: ll(start),
         destination: ll(dest),

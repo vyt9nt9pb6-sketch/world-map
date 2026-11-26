@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">世界地图</string>
+    <string name="setup_title">服务器地址</string>
+    <string name="setup_hint">例如：https://map.example.com 或 http://1.2.3.4:8787</string>
+    <string name="setup_desc">填写已部署的 World Map 服务地址。留空则使用默认地址。</string>
+    <string name="save">保存并打开</string>
+    <string name="retry">重试</string>
+    <string name="change_server">修改服务器地址</string>
+    <string name="exit">退出</string>
+    <string name="cancel">取消</string>
+    <string name="net_error">无法连接服务器\n\n请检查：\n1. 服务器是否已启动\n2. 地址是否填写正确\n3. 手机网络是否正常</string>
+    <string name="loading">加载中…</string>
+</resources>

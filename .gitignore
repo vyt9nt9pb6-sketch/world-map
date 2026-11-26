@@ -6,10 +6,12 @@
 *.pem
 *.key
 *.secret
+cloudbaserc.json
 
 # Dependencies & build
 node_modules/
 dist/
+functions/
 .vercel/
 .wrangler/
 .run/
@@ -30,3 +32,10 @@ public/data/pop/m/
 
 # Local
 __pycache__/
+
+# Android 构建产物与签名材料（口令文件、密钥库一律不入库）
+android/build/
+android/.gradle/
+android/keystore/
+*.apk
+*.idsig

@@ -30,7 +30,7 @@ npm install
 npm run dev
 ```
 
-## 部署
+## 部署（Cloudflare Worker）
 
 使用 Cloudflare Worker 部署。需要設定的 Secret：
 
@@ -40,6 +40,17 @@ npm run dev
 
 人口密度細圖磚存放於 R2 bucket `world-map-pop`。
 
+
+## 部署方式（三選一）
+
+三種方式，依環境選一：
+
+- **CloudBase（騰訊雲開發）**：靜態託管 + 雲函數，見 [`cloudbase/README.md`](cloudbase/README.md)
+- **自有伺服器（Docker + Nginx）**：見 [`deploy/`](deploy/)，`install.sh` 支援 Ubuntu / Debian / CentOS
+- **安卓 App（WebView 殼）**：見 [`android/README.md`](android/README.md)
+
+三者都需要自己的高德 Key：「Web服務」Key 供伺服器代理搜尋／路線，「Web端(JS API)」Key ＋ 安全密鑰供瀏覽器繪製底圖。
+未設定的選填功能（天地圖、Mapbox、Google 圖磚、信箱登入）會自動隱藏。
 ## 授權
 
 MIT

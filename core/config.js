@@ -16,6 +16,8 @@ export async function getConfig(ctx) {
   const hasSecurity = !!(env.AMAP_JS_SECURITY_CODE || '').trim();
   const mapbox = (env.MAPBOX_TOKEN || '').trim();
   const google = (env.GOOGLE_MAPS_TILE_KEY || '').trim();
+  // 同源部署時用相對路徑；CloudBase 等「靜態托管 + 雲函數」跨源部署時由 SERVICE_HOST 給絕對網址
+  const serviceHost = (env.SERVICE_HOST || '').trim() || '/_AMapService';
   return jsonNoStore({
     features: {
       auth: !!createMailer(env, ctx.fetchImpl),
@@ -26,7 +28,7 @@ export async function getConfig(ctx) {
       terrain: !!tk, // 天地圖 ter_w／cta_w，共用 TIANDITU_TK
     },
     tianditu: tk ? { tk } : null,
-    amap3d: jsKey && hasSecurity ? { key: jsKey, serviceHost: '/_AMapService' } : null,
+    amap3d: jsKey && hasSecurity ? { key: jsKey, serviceHost } : null,
     mapbox: mapbox ? { token: mapbox } : null,
     googleTiles: google ? { key: google } : null,
   });
