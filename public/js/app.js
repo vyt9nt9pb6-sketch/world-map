@@ -57,7 +57,7 @@ const NEARBY = {
   gas: { label: '加油站', emoji: '⛽' },
   ev: { label: '充電站', emoji: '🔌' },
 };
-const DEFAULT_CENTER = { lng: 119.3389, lat: 34.7603 }; // 連雲港市連雲區（GCJ-02）
+const DEFAULT_CENTER = { lng: 121.4737, lat: 31.2304 }; // 上海市黃浦區人民廣場（GCJ-02）
 const MY_LOCATION = Object.freeze({ isCurrentLocation: true, name: '我的位置' });
 const LAYER_KEY = 'wm.layer.v3';
 const HEAT_KEY = 'wm.heat.v5';
