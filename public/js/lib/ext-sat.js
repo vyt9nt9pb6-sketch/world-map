@@ -7,7 +7,9 @@ export const GOOGLE_ATTRIBUTION = '© Google';
 
 /** Mapbox Satellite 圖磚（Raster Tiles API：mapbox.satellite；亦可用 styles/satellite-v9） */
 export function mapboxSatUrl(token, z, x, y) {
-  return `https://api.mapbox.com/v4/mapbox.satellite/${z}/${x}/${y}@2x.jpg?access_token=${encodeURIComponent(token)}`;
+  // Raster Tiles API（v4）对新账号常回 429；Styles API 的 tiles 通道实测稳定（200 + 正常 JPEG）。
+  // 两者瓦片坐标一致，切换对上层无影响。
+  return `https://api.mapbox.com/styles/v1/mapbox/satellite-v9/tiles/256/${z}/${x}/${y}@2x?access_token=${encodeURIComponent(token)}`;
 }
 
 /** Google Map Tiles API 2D satellite（需 session + key） */
