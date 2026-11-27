@@ -104,3 +104,34 @@ curl -s -A "$UA" -H "Origin: ..." -H "x-wm-token: $TOKEN" "$API/config"   # 200�
 | 搜索/路线 500 `USERKEY_PLAT_NOMATCH` | `AMAP_KEY` 要用「Web服务」平台的 Key |
 | `tcb routes add` 报系统域名 | 内置域名不支持自定义路由，改走 `fn deploy --path /api` |
 | 函数超时 | 检查 `timeout`（默认 20s），以及高德接口响应 |
+
+## 九、持久化存储（必需，否则登录/收藏会随机失效）
+
+云函数**无状态**：每次请求可能落在不同实例，内存不共享。不接数据库时，验证码、会话、收藏、足迹都会随机丢失（表现为「验证码不正確或已過期」「登入後又變回未登入」）。
+
+CloudBase PostgreSQL 版**没有**「主机/端口/密码」连接串入口，服务端访问走 **HTTP 网关（PostgREST）**：
+
+### 1. 建表
+
+```bash
+tcb db execute -e <envId> --sql "create table if not exists public.kv (k text primary key, v text not null, exp bigint)"
+```
+
+### 2. 创建 API Key
+
+控制台 → **身份认证** → API Key（类型选服务端 / `service_role`），复制那串 JWT。
+
+### 3. 配置环境变量
+
+```
+PG_REST_URL=https://<env-id>.api.tcloudbasegateway.com/v1/rdb/rest
+PG_API_KEY=<上一步的 JWT>
+```
+
+### 4. 适配层
+
+`cloudbase/pg-kv.js` 把 `get / put / delete` 映射成 PostgREST 调用（`exp` 列存毫秒时间戳，过期即视为不存在）。
+数据库异常时自动降级到内存，避免整站 500。
+
+> 注意：`core/store.js` 会把注入的 KV 再包一层 `WorkersKv`，把 `{ttl}` 改写成 `{expirationTtl}`，
+> 所以适配器必须两种字段都认，否则写入的过期时间会是 0（永不过期）。

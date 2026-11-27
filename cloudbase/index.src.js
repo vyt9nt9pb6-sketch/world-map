@@ -7,9 +7,17 @@
 //   2. 设备令牌：POST /api/<SEG>/enroll 换取 HMAC token；REQUIRE_TOKEN=1 时强制携带
 //   3. UA 门槛 + 来源白名单（在查缓存之前，防止缓存绕过）
 //   4. 结果缓存（key 含 Origin）、全站 / 单 IP 日上限、方法白名单、body 大小上限
-import { createHmac, timingSafeEqual } from 'node:crypto';
+import { createHmac, timingSafeEqual, webcrypto } from 'node:crypto';
 import { handleApiRequest } from '../core/handlers.js';
 import { createDefaultLimiter } from '../core/ratelimit.js';
+import { createMemoryKv } from '../core/store.js';
+import { createPgKv } from './pg-kv.js';
+
+// Node 18 运行时没有全局 crypto（core/crypto.js 依赖 crypto.subtle / getRandomValues）
+if (!globalThis.crypto) globalThis.crypto = webcrypto;
+if (typeof globalThis.btoa !== 'function') {
+  globalThis.btoa = (s) => Buffer.from(s, 'binary').toString('base64');
+}
 
 const ENV_NAMES = [
   'AMAP_KEY', 'ALLOWED_ORIGINS', 'AUTH_SECRET', 'MAIL_PROVIDER', 'MAIL_FROM', 'MAIL_FROM_NAME', 'MAIL_DAILY_LIMIT',
@@ -19,6 +27,39 @@ const ENV_NAMES = [
 
 const env = Object.fromEntries(ENV_NAMES.filter((k) => process.env[k]).map((k) => [k, process.env[k]]));
 const rateLimiter = createDefaultLimiter(process.env);
+
+// 持久化 KV：CloudBase PostgreSQL（HTTP 网关 / PostgREST）。
+// 云函数实例之间不共享内存，不接数据库会导致验证码/会话/收藏随机丢失。
+// 数据库异常时降级到内存，避免整站 500。
+(function attachKv() {
+  const pg = createPgKv({ url: process.env.PG_REST_URL, key: process.env.PG_API_KEY });
+  if (!pg) return;
+  const mem = createMemoryKv();
+  env.WM_KV = {
+    kind: 'pg-rest+fallback',
+    async get(k) {
+      try {
+        return await pg.get(k);
+      } catch {
+        return mem.get(k);
+      }
+    },
+    async put(k, v, o) {
+      try {
+        await pg.put(k, v, o);
+      } catch {
+        await mem.put(k, v, o);
+      }
+    },
+    async delete(k) {
+      try {
+        await pg.delete(k);
+      } catch {
+        await mem.delete(k);
+      }
+    },
+  };
+})();
 
 const SEG = (process.env.API_SEGMENT || '').trim().replace(/^\/+|\/+$/g, '');
 const SECRET = (process.env.API_SECRET || '').trim();
@@ -37,13 +78,7 @@ const CORS = {
 
 const TEXTUAL = /^(text\/|application\/(json|javascript|xml|x-javascript)|image\/svg)/i;
 
-function reply(statusCode, headers, body, isBase64Encoded = false) {
-  return { statusCode, headers: { ...CORS, ...headers }, body, isBase64Encoded };
-}
-
-function jsonReply(statusCode, obj) {
-  return reply(statusCode, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' }, JSON.stringify(obj));
-}
+// reply / jsonReply 定义在 main 内，以便按请求 Origin 反射 CORS
 
 // ── 客户端门槛 ────────────────────────────────────────────────
 function uaAllowed(ua) {
@@ -192,6 +227,17 @@ function pickHeaders(event) {
 
 export async function main(event = {}, context = {}) {
   const method = pickMethod(event);
+  // 跨源 + Cookie 需要反射 Origin（不能用 *），否则浏览器拒绝带凭据的响应
+  const reqOrigin = (event.headers && (event.headers.origin || event.headers.Origin)) || '';
+  const corsHeaders = { ...CORS, 'access-control-allow-origin': reqOrigin || '*' };
+  const reply = (statusCode, headers, body, isBase64Encoded = false) => ({
+    statusCode,
+    headers: { ...corsHeaders, ...headers },
+    body,
+    isBase64Encoded,
+  });
+  const jsonReply = (statusCode, obj) =>
+    reply(statusCode, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' }, JSON.stringify(obj));
   const rawPathFull = pickRawPath(event);
   const qi = rawPathFull.indexOf('?');
   const rawPath = qi >= 0 ? rawPathFull.slice(0, qi) : rawPathFull;

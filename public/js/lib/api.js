@@ -71,11 +71,11 @@ async function get(path, params, { signal } = {}) {
   let token = await enrollToken();
   let res;
   try {
-    res = await fetch(url, { signal, headers: withToken(token, { accept: 'application/json' }) });
+    res = await fetch(url, { signal, credentials: 'include', headers: withToken(token, { accept: 'application/json' }) });
     if (res.status === 401) {
       await dropToken();
       token = await enrollToken();
-      res = await fetch(url, { signal, headers: withToken(token, { accept: 'application/json' }) });
+      res = await fetch(url, { signal, credentials: 'include', headers: withToken(token, { accept: 'application/json' }) });
     }
   } catch (e) {
     if (e.name === 'AbortError') throw e;
@@ -99,7 +99,7 @@ async function send(method, path, body) {
   try {
     res = await fetch(url, {
       method,
-      credentials: 'same-origin',
+      credentials: 'include',
       headers: withToken(token, base),
       body: body ? JSON.stringify(body) : undefined,
     });
@@ -108,7 +108,7 @@ async function send(method, path, body) {
       token = await enrollToken();
       res = await fetch(url, {
         method,
-        credentials: 'same-origin',
+        credentials: 'include',
         headers: withToken(token, base),
         body: body ? JSON.stringify(body) : undefined,
       });

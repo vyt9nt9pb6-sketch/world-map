@@ -12,7 +12,7 @@
     <meta name="apple-mobile-web-app-title" content="World Map" />
     <title>World Map</title>
     <!-- CloudBase 部署：静态资源在静态托管，/api 在同环境的云函数上（跨源）。留空则走同源相对路径。 -->
-    <script>window.__WM_API_BASE__ = '';/* 同源部署留空；部署到 CloudBase 等跨源环境时填入 https://<env>.service.tcloudbase.com/api/<segment> */</script>
+    <script>window.__WM_API_BASE__ = '';/* 同源部署留空；CloudBase 跨源部署时填 https://<env>.service.tcloudbase.com/api/<segment> */</script>
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="icon" href="/icons/icon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/icons/icon-180.png" />
