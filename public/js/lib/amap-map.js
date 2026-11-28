@@ -185,7 +185,7 @@ export function createMapView(AMap, el, opts = {}) {
     for (const l of want) if (!state.overlay.includes(l)) map.add(l);
     state.overlay = [...want];
     const sat = mode === 'satellite' || mode === 'tianditu';
-    map.setMapStyle(state.dark ? 'amap://styles/dark' : mode === 'transit' || mode === 'landcover' || mode === 'terrain' ? 'amap://styles/light' : 'amap://styles/normal');
+    map.setMapStyle(mode === 'transit' ? 'amap://styles/368e4e3d01d1c25214f256fe4ee965a3' : state.dark ? 'amap://styles/dark' : mode === 'landcover' || mode === 'terrain' ? 'amap://styles/light' : 'amap://styles/normal'); // 大眾運輸優先使用自訂樣式（深色模式也一樣） // 大眾運輸：高德自訂樣式（細線 + 乾淨底圖）
     applyBuildingPolicy(mode);
     el.dataset.buildings = isImageryMode(mode) ? 'off' : 'on';
     el.dataset.layer = sat || mode === 'terrain' ? (mode === 'terrain' ? 'terrain' : 'satellite') : mode;

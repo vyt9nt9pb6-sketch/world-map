@@ -530,7 +530,16 @@ let metroTimer = null;
 const METRO_MIN_ZOOM = 8.5;
 const METRO_STATION_ZOOM = 11.5;
 const METRO_WEIGHT = { subway: 4, light_rail: 3.5, monorail: 3.5, maglev: 4.5 };
+// 大眾運輸圖層完全交給高德自訂樣式渲染：線與站名都由樣式產生。
+// 不再載入 OSM 線路資料、不畫線、不畫站點圓點。要恢復自繪把下面設為 true。
+const METRO_LAYER_ENABLED = false; // 完全交給高德自訂樣式：線、站點圓環與站名都由樣式渲染，不再自繪
 function showMetro() {
+  if (!METRO_LAYER_ENABLED) {
+    metroOn = false;
+    groups?.rail?.clear();
+    groups?.railDots?.clear();
+    return;
+  }
   metroOn = true;
   scheduleMetro(0);
 }
@@ -565,7 +574,11 @@ async function refreshMetro() {
     if (seq === metroSeq) toast(`地鐵線路資料載入失敗：${e.message || e}`);
   }
 }
+// 線路由高德自訂樣式渲染（使用者 368e4e3d… 樣式：細線 + 乾淨底圖），不再自繪。
+// 要恢復自繪把下面這行設為 true。
+const METRO_DRAW_LINES = false;
 function drawMetroLines() {
+  if (!METRO_DRAW_LINES) return;
   const b = view.getBounds();
   for (const l of metroLines) {
     if (metroDrawn.has(l)) continue;
@@ -586,13 +599,14 @@ function drawMetroStations() {
   const b = view.getBounds();
   const st = collectStations(metroLines, b);
   let n = 0;
+  const seen = new Set(); // 同一站（不同線路節點、繁簡寫法）只標一次
   for (const s of st) {
     if (++n > 400) break;
-    const r = z >= 14 ? 5 : z >= 12.5 ? 4 : 3;
-    groups.railDots.add(
-      view.dot(s.transfer ? { lng: s.lng, lat: s.lat, radius: r + 1.5, color: '#1c1c1e', fill: '#ffffff', title: s.name, zIndex: 60 } : { lng: s.lng, lat: s.lat, radius: r, color: s.colors[0], fill: '#ffffff', title: s.name, zIndex: 58 }),
-    );
-    if (z >= 13 && n <= 110) groups.railDots.add(view.text({ lng: s.lng, lat: s.lat, text: s.name }));
+    const cell = `${Math.round(s.lng * 200)}|${Math.round(s.lat * 200)}`; // ≈500 m 網格，同格只標一次
+    if (seen.has(cell)) continue;
+    seen.add(cell);
+    // 圓點由高德自訂樣式渲染（白心黑圈），這裡只補站名文字
+    if (z >= 12 && n <= 180) groups.railDots.add(view.text({ lng: s.lng, lat: s.lat, text: s.name, zIndex: 58 }));
   }
 }
 
