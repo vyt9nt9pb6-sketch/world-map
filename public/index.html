@@ -12,7 +12,7 @@
     <meta name="apple-mobile-web-app-title" content="World Map" />
     <title>World Map</title>
     <!-- CloudBase 部署：静态资源在静态托管，/api 在同环境的云函数上（跨源）。留空则走同源相对路径。 -->
-    <script>window.__WM_API_BASE__ = '';/* 同源部署留空；CloudBase 跨源部署时填 https://<env>.service.tcloudbase.com/api/<segment> */</script>
+    <script>window.__WM_API_BASE__ = '/api/<API_SEGMENT>';</script><!-- 同源 + 保留路径段：由 Cloudflare Worker 转发到云函数 -->
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="icon" href="/icons/icon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/icons/icon-180.png" />
@@ -93,6 +93,10 @@
           </form>
         </div>
 
+        <div id="source-row" class="src-row hidden" role="radiogroup" aria-label="資料源">
+          <button type="button" data-search-src="amap" aria-checked="true" role="radio">高德</button>
+          <button type="button" data-search-src="baidu" aria-checked="false" role="radio">百度</button>
+        </div>
         <div id="search-home" class="scroll">
           <button type="button" id="area-suggest" class="suggest-row hidden">
             <span class="ico blue"><svg><use href="#i-search" /></svg></span>
@@ -139,11 +143,12 @@
           <div id="place-photos" class="photo-strip hidden" aria-label="照片"></div>
           <div id="place-badges" class="badges hidden"></div>
           <div id="place-weather" class="wx-slot hidden" aria-live="polite"></div>
-          <div class="action-row four">
+          <div class="action-row" id="place-actions">
             <button type="button" id="place-route" class="act primary"><svg><use href="#i-route" /></svg><span>路線</span></button>
             <button type="button" id="place-call" class="act hidden"><svg><use href="#i-phone" /></svg><span>電話</span></button>
             <button type="button" id="place-fav" class="act" aria-pressed="false"><svg><use href="#i-star" /></svg><span>收藏</span></button>
             <button type="button" id="place-share" class="act"><svg><use href="#i-share" /></svg><span>分享</span></button>
+            <button type="button" id="place-pano" class="act hidden"><svg><use href="#i-pin" /></svg><span>街景</span></button>
           </div>
           <div class="card info" id="place-info"></div>
           <div class="env-slot" data-env-slot id="place-env"></div>

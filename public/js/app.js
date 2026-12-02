@@ -805,7 +805,18 @@ async function doSearch(q) {
   $('results').innerHTML = '';
   groups?.results.clear();
   const center = centerOf();
-  const [poi, geo] = await Promise.allSettled([api.search(q, center, { signal }), api.geocode(q, { signal })]);
+  const useBaidu = state.searchSource === 'baidu' && state.config?.features?.baidu;
+  let poi;
+  let geo;
+  if (useBaidu) {
+    const [b] = await Promise.allSettled([api.baidu.search(q, '', { signal })]);
+    poi = b.status === 'fulfilled'
+      ? { status: 'fulfilled', value: { results: (b.value.results || []).map((r) => ({ kind: 'poi', id: r.id, name: r.name, address: r.address, lng: r.lng, lat: r.lat, tel: r.tel, source: 'baidu' })) } }
+      : { status: 'rejected', reason: b.reason };
+    geo = { status: 'rejected', reason: null };
+  } else {
+    [poi, geo] = await Promise.allSettled([api.search(q, center, { signal }), api.geocode(q, { signal })]);
+  }
   if (signal.aborted) return;
   const list = [];
   const pois = poi.status === 'fulfilled' ? poi.value.results : [];
@@ -960,6 +971,22 @@ function selectResult(i) {
   suppressArea();
   showPlace(toStop(r), { addr: r.kind === 'address' ? r.address : [r.address, (r.city || '') + (r.district || '')].filter(Boolean).join(' · '), zoom: 16, data: r.kind === 'poi' ? r : null });
 }
+/* ---- 資料源切換：高德 / 百度（並列，互不影響） ---- */
+state.searchSource = 'amap';
+function syncSourceRow() {
+  const row = $('source-row');
+  if (!row) return;
+  row.classList.toggle('hidden', !state.config?.features?.baidu);
+  row.querySelectorAll('[data-search-src]').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.searchSrc === state.searchSource)));
+}
+$('source-row')?.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-search-src]');
+  if (!b) return;
+  state.searchSource = b.dataset.searchSrc;
+  syncSourceRow();
+  if (state.lastQuery) doSearch(state.lastQuery);
+});
+
 $('search-form').addEventListener('submit', (e) => {
   e.preventDefault();
   $('search-input').blur();
@@ -1147,6 +1174,9 @@ function showPlace(stop, { addr, rows, zoom, keepView = false, data = null } = {
   renderPlaceRich();
   $('place-route').classList.toggle('hidden', !!stop.isCurrentLocation);
   $('place-fav').classList.toggle('hidden', !!stop.isCurrentLocation);
+  // 百度街景按鈕：僅在百度已啟用且有座標時出現
+  state.currentPlace = stop;
+  $('place-pano')?.classList.toggle('hidden', !(state.config?.features?.baidu && Number.isFinite(stop.lng) && Number.isFinite(stop.lat)));
   $('place-share').classList.remove('hidden');
   $('place-env').classList.toggle('hidden', !stop.isCurrentLocation);
   renderPlaceFav();
@@ -2318,3 +2348,51 @@ renderFavs();
       .catch(() => {});
   }
 })();
+
+/* ---- 百度街景：點「街景」開全螢幕圖（AK 由伺服器附加） ---- */
+function openPanorama(p) {
+  const url = api.baidu.panoramaUrl(p, { fov: 180 });
+  const overlay = document.createElement('div');
+  overlay.className = 'pano-overlay';
+  const box = document.createElement('div');
+  box.className = 'pano-box';
+  const img = document.createElement('img');
+  img.alt = '百度街景';
+  img.src = url;
+  const close = document.createElement('button');
+  close.type = 'button';
+  close.className = 'pano-close';
+  close.textContent = '關閉';
+  box.appendChild(img);
+  box.appendChild(close);
+  overlay.appendChild(box);
+  const bye = () => overlay.remove();
+  close.addEventListener('click', bye);
+  overlay.addEventListener('click', (e) => { if (e.target === overlay) bye(); });
+  img.addEventListener('error', () => {
+    box.innerHTML = '<p>百度街景暫不可用。<br>請在百度控制台為這個 AK 開通「全景圖」服務後重試。</p>';
+    const b2 = document.createElement('button');
+    b2.type = 'button';
+    b2.className = 'pano-close';
+    b2.textContent = '關閉';
+    b2.addEventListener('click', bye);
+    box.appendChild(b2);
+  });
+  document.body.appendChild(overlay);
+}
+$('place-pano')?.addEventListener('click', () => {
+  const s = state.place?.stop || state.currentPlace || null;
+  if (s && Number.isFinite(s.lng) && Number.isFinite(s.lat)) openPanorama(s);
+});
+
+// 首次載入時雲函式要走跨境鏈路，偶發逾時；自動重試 3 次（間隔遞增），避免使用者手動點「重試」。
+async function loadConfigWithRetry(attempts = 3) {
+  for (let i = 0; i < attempts; i++) {
+    try {
+      return await api.config();
+    } catch {
+      if (i < attempts - 1) await new Promise((r) => setTimeout(r, 700 * (i + 1)));
+    }
+  }
+  return { features: {} };
+}
